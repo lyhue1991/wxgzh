@@ -89,6 +89,12 @@ wxgzh config --account 公众号名称1 --appid 你的AppID --appsecret 你的Ap
 wxgzh config --account 公众号名称1 --appid 你的AppID --appsecret 你的AppSecret --author "wxgzh" --default-theme blue
 ```
 
+新草稿默认开启评论。想按账号默认关闭，可以用下面的命令，之后再用 `--enable-comment` 给单篇文章重新开启：
+
+```bash
+wxgzh config --account 公众号名称1 --disable-comment
+```
+
 ### 2. 如何管理多个公众号账号
 
 `wxgzh` 支持同时管理多个公众号账号，适合有多个公众号或需要在不同账号间切换的场景。
@@ -195,7 +201,7 @@ wxgzh config --list
 wxgzh config --list-themes
 ```
 
-当前内置主题来自 `styles/` 目录：`default`、`blue`、`brown`、`black`（默认）。
+当前内置主题来自 `styles/` 目录：`black`（默认）、`blue`、`brown`、`default`、`red`。
 
 
 ## 三、快速流程
@@ -234,7 +240,7 @@ wxgzh article.md --cover ./cover.jpg
 wxgzh article.md --output-dir ./.wxgzh
 ```
 
-开启评论：
+账号默认关闭评论时，给单篇文章开启评论：
 
 ```bash
 wxgzh article.md --enable-comment
@@ -246,9 +252,9 @@ wxgzh article.md --enable-comment
 - `--author <author>`：覆盖作者名。
 - `--cover <cover.jpg>`：使用你已有的封面图，不再自动生成。
 - `--no-cover`：关闭自动封面生成；如果同时也没有提供封面，会报错。
-- `--digest <digest>`：覆盖文章摘要。
+- `--digest <digest>`：覆盖文章摘要。未传时由正文二级标题自动拼接，总长度不超过 120 个字。
 - `--output-dir <dir>`：指定中间文件输出目录，默认是文章同级目录下的 `.wxgzh/`。
-- `--enable-comment`：为本次草稿开启评论。
+- `--enable-comment`：为本次草稿开启评论。评论默认开启，只有账号用 `wxgzh config --disable-comment` 关闭后才需要。
 
 ### 输出结果
 
@@ -348,7 +354,7 @@ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg
 wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --title "新的标题" --author "wxgzh" --digest "新的摘要"
 ```
 
-开启评论：
+账号默认关闭评论时，给这篇草稿开启评论：
 
 ```bash
 wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --enable-comment
@@ -366,11 +372,12 @@ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --enable-co
 
 ### 1. 修改文章主题
 
-项目的主题 CSS 位于 `styles/` 目录，每个主题一个 CSS 文件，例如：
+项目的主题 CSS 位于 `styles/` 目录，每个主题一个 CSS 文件：
 
-- `styles/default.css`
+- `styles/black.css`
 - `styles/blue.css`
-- `styles/green.css`
+- `styles/brown.css`
+- `styles/default.css`
 - `styles/red.css`
 
 使用方法：

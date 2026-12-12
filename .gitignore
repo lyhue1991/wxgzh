@@ -1,8 +1,11 @@
 node_modules/
 dist/
 .wxgzh/
+.playwright-mcp/
 *.log
 *.tmp
 *.html
 *.jpg
 *.jpeg
+# 封面背景图需要入库，不受上面的 *.jpg 影响
+!assets/backgrounds/*.jpg

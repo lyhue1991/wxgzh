@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -7,6 +7,7 @@ import axios from 'axios';
 import FormData from 'form-data';
 
 import type { DraftPayload } from '../types';
+import { writePrivateTextFile } from '../utils/fs';
 import { getHttpsAgent } from '../utils/tls';
 
 interface TokenCache {
@@ -38,7 +39,7 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-function assertWechatResponse(data: Record<string, any>, fallbackMessage: string): void {
+function assertWechatResponse(data: Record<string, unknown>, fallbackMessage: string): void {
   if (typeof data.errcode === 'number' && data.errcode !== 0) {
     throw new Error(`微信接口调用失败: ${data.errmsg ?? fallbackMessage} (${data.errcode})`);
   }
@@ -72,8 +73,7 @@ export class WechatClient {
   }
 
   private async writeTokenCache(cache: TokenCache): Promise<void> {
-    await mkdir(CONFIG_DIR, { recursive: true });
-    await writeFile(tokenCachePath(this.credentials.appid), `${JSON.stringify(cache, null, 2)}\n`, 'utf8');
+    await writePrivateTextFile(tokenCachePath(this.credentials.appid), `${JSON.stringify(cache, null, 2)}\n`);
   }
 
   async getAccessToken(forceRefresh = false): Promise<string> {
@@ -92,7 +92,7 @@ export class WechatClient {
       }
     });
 
-    const data = response.data as Record<string, any>;
+    const data = response.data as Record<string, unknown>;
     assertWechatResponse(data, '获取 access_token 失败');
 
     const accessToken = String(data.access_token);
@@ -138,7 +138,7 @@ export class WechatClient {
       }
     );
 
-    const data = response.data as Record<string, any>;
+    const data = response.data as Record<string, unknown>;
     assertWechatResponse(data, '上传正文图片失败');
 
     if (!data.url) {
@@ -160,7 +160,7 @@ export class WechatClient {
       }
     );
 
-    const data = response.data as Record<string, any>;
+    const data = response.data as Record<string, unknown>;
     assertWechatResponse(data, '上传封面失败');
 
     if (!data.media_id) {
@@ -173,7 +173,7 @@ export class WechatClient {
     };
   }
 
-  async createDraft(payload: DraftPayload): Promise<Record<string, any>> {
+  async createDraft(payload: DraftPayload): Promise<Record<string, unknown>> {
     const accessToken = await this.getAccessToken();
     const response = await http.post(
       'https://api.weixin.qq.com/cgi-bin/draft/add',
@@ -196,7 +196,7 @@ export class WechatClient {
       }
     );
 
-    const data = response.data as Record<string, any>;
+    const data = response.data as Record<string, unknown>;
     assertWechatResponse(data, '创建草稿失败');
     return data;
   }

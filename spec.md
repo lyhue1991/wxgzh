@@ -47,9 +47,9 @@ wxgzh [article.md] [options]
 - `--account <name>`：指定本次发布使用的公众号账号名
 - `--cover <cover.jpg>`：指定现成封面图
 - `--no-cover`：禁用自动生成封面
-- `--digest <digest>`：覆盖摘要
+- `--digest <digest>`：覆盖摘要；未传时由正文二级标题自动拼接，总长度不超过 120 个字
 - `--output-dir <dir>`：指定中间产物输出目录
-- `--enable-comment`：为本次草稿开启评论
+- `--enable-comment`：为本次草稿开启评论（评论默认开启，仅用于覆盖账号的默认关闭设置）
 
 示例：
 
@@ -145,7 +145,8 @@ wxgzh md2html --from article.md --to .wxgzh/article.html --theme blue
 
 - 支持 front matter：`title`、`author`、`digest`、`theme`、`cover`、`enableComment`、`account`。
 - 若 front matter 中未设置 `title`，会尝试使用正文第一个一级标题。
-- 若 front matter 中未设置 `digest`，会优先使用二级标题拼接生成摘要，兜底为标题或默认摘要。
+- 若 front matter 中未设置 `digest`，会优先使用二级标题以「；」拼接生成摘要，兜底为标题或默认摘要。
+- 自动生成的摘要总长度不超过 120 个字（微信 `draft/add` 接口的限制）：按顺序保留放得下的完整二级标题，第一个标题就超长时才截断。用户显式指定的 `digest` 不做截断。
 - 会记录源 Markdown 所在目录，用于后续解析相对图片路径。
 
 ---
@@ -231,7 +232,7 @@ wxgzh publish --article <article.html> --cover <cover.jpg> [options]
 - `--title <title>`：覆盖标题
 - `--author <author>`：覆盖作者名
 - `--digest <digest>`：覆盖摘要
-- `--enable-comment`：开启评论
+- `--enable-comment`：开启评论（评论默认开启，仅用于覆盖账号的默认关闭设置）
 
 示例：
 
@@ -333,6 +334,7 @@ enableComment: true
 - 若同时设置 `WX_APPID` 与 `WX_APPSECRET`，则它们会覆盖所选账号中的凭据，仅对当前进程生效。
 - `appsecret` 在输出时会自动脱敏。
 - 微信 access token 会额外缓存到 `~/.config/wxgzh/token.<appid>.json`。
+- 配置文件与 token 缓存文件都包含密钥，写入时权限固定为 `600`（仅当前用户可读写）。
 
 ### 账号解析规则
 
@@ -370,11 +372,13 @@ enableComment: true
 | `typescript` | TypeScript 编译 |
 | `@types/node` | Node.js 类型定义 |
 | `@types/markdown-it` | MarkdownIt 类型定义 |
+| `vitest` | 测试框架 |
+| `eslint`、`@eslint/js`、`typescript-eslint` | Lint |
 
 说明：
 
-- 当前仓库未接入 Jest、Vitest 等测试框架。
-- 当前仓库未配置 ESLint。
+- 测试命令为 `npm test`，Lint 命令为 `npm run lint`。
+- `vitest` 固定在 3.x、`eslint` 固定在 9.x：这是仍支持 Node 18 的最后一个大版本。
 
 ---
 
@@ -412,21 +416,21 @@ wxgzh/
 │       ├── logger.ts             # 日志输出
 │       └── tls.ts                # TLS 兼容处理
 ├── styles/
-│   ├── default.css               # 默认主题
-│   ├── custom.css                # 自定义覆盖样式
+│   ├── black.css                 # 默认主题
 │   ├── blue.css                  # 其他主题
-│   ├── black.css
 │   ├── brown.css
-│   ├── green.css
-│   ├── orange.css
+│   ├── default.css
 │   ├── red.css
-│   └── yellow.css
+│   └── custom.css                # 自定义覆盖样式
 ├── package.json
 ├── package-lock.json
 ├── spec.md
 ├── test_article1.md
 ├── test_article2.md
-└── tsconfig.json
+├── tests/                        # Vitest 测试
+├── tsconfig.json
+├── tsconfig.test.json
+└── eslint.config.mjs
 ```
 
 ---
@@ -518,6 +522,8 @@ POST https://api.weixin.qq.com/cgi-bin/draft/add
 
 ```bash
 npm run typecheck
+npm run lint
+npm test
 npm run build
 node dist/cli/index.js --help
 node dist/cli/index.js --version

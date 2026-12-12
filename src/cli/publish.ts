@@ -18,7 +18,7 @@ interface PublishOptions {
   enableComment?: boolean;
 }
 
-export async function publishDraft(articlePath: string, coverPath: string, options?: { account?: string; title?: string; author?: string; digest?: string; enableComment?: boolean }): Promise<Record<string, any>> {
+export async function publishDraft(articlePath: string, coverPath: string, options?: { account?: string; title?: string; author?: string; digest?: string; enableComment?: boolean }): Promise<Record<string, unknown>> {
   const html = await readTextFile(path.resolve(articlePath));
   const metadata = readHtmlMetadata(html);
   const config = await loadConfig({ account: options?.account ?? metadata.account });
@@ -49,7 +49,7 @@ export function registerPublishCommand(program: Command): void {
     .option('--title <title>', '覆盖文章标题')
     .option('--author <author>', '覆盖作者名')
     .option('--digest <digest>', '覆盖文章摘要')
-    .option('--enable-comment', '为这篇草稿开启评论')
+    .option('--enable-comment', '为这篇草稿开启评论；评论默认开启，仅用于覆盖账号的默认关闭设置')
     .addHelpText(
       'after',
       '\n示例:\n  $ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg\n  $ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --account 公众号名称1\n  $ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --title "新的标题"\n'

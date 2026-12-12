@@ -1,9 +1,10 @@
-import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 import { isValidTheme } from '../core/themes';
 import type { WxgzhAccountConfig, WxgzhConfig, WxgzhUserConfig } from '../types';
+import { writePrivateTextFile } from './fs';
 
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'wxgzh');
 const USER_CONFIG_PATH = path.join(CONFIG_DIR, 'wxgzh.json');
@@ -108,9 +109,9 @@ function envConfig(): WxgzhAccountConfig {
 }
 
 async function writeUserConfig(config: WxgzhUserConfig): Promise<WxgzhUserConfig> {
-  await mkdir(CONFIG_DIR, { recursive: true });
   const next = sanitizeUserConfig(config as unknown as Record<string, unknown>);
-  await writeFile(getUserConfigPath(), `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+  // 配置里有 appsecret，文件只允许当前用户读写
+  await writePrivateTextFile(getUserConfigPath(), `${JSON.stringify(next, null, 2)}\n`);
   return next;
 }
 

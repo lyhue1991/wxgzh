@@ -139,9 +139,9 @@ async function main(): Promise<void> {
     .option('--account <name>', '指定本次发布使用的公众号账号')
     .option('--cover <cover.jpg>', '指定现成封面图；未传时默认自动生成')
     .option('--no-cover', '禁用自动封面生成；适合 front matter 已配置 cover 的场景')
-    .option('--digest <digest>', '覆盖文章摘要；未传时自动从正文提取')
+    .option('--digest <digest>', '覆盖文章摘要；未传时用正文二级标题自动拼接（不超过 120 个字）')
     .option('--output-dir <dir>', '指定中间产物输出目录，默认写入文章同级 .wxgzh/')
-    .option('--enable-comment', '为本次草稿开启评论')
+    .option('--enable-comment', '为本次草稿开启评论；评论默认开启，仅用于覆盖账号的默认关闭设置')
     .addHelpText('after', `\n${EXAMPLES_TEXT}\n`)
     .action(async (article: string | undefined, options: RootOptions) => {
       if (!article) {

@@ -319,6 +319,7 @@ function resolveHighlightLanguage(language: string): string | null {
   }
 
   const token = raw
+    // eslint-disable-next-line no-useless-escape -- 转义 [ 是为了和后面的 \] 写法对称，便于阅读
     .replace(/^[{\[]|[}\]]$/g, '')
     .replace(/^language-/, '')
     .replace(/^lang-/, '')
@@ -387,7 +388,7 @@ function isTagNode(node: AnyNode, tagName: string): node is Element {
   return node.type === 'tag' && node.tagName.toLowerCase() === tagName;
 }
 
-function isStandaloneImageParagraph($paragraph: cheerio.Cheerio<any>): boolean {
+function isStandaloneImageParagraph($paragraph: cheerio.Cheerio<Element>): boolean {
   const nodes = $paragraph.contents().toArray().filter((node) => !isTextNodeEmpty(node));
   return nodes.every((node) => node.type === 'tag' && ['img', 'br'].includes((node as Element).tagName.toLowerCase()));
 }

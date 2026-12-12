@@ -68,14 +68,38 @@ function extractSecondaryHeadings(markdown: string): string[] {
   return headings;
 }
 
+// 微信 draft/add 接口要求摘要总长度不超过 120 个字，超出会导致整篇草稿创建失败
+const MAX_DIGEST_LENGTH = 120;
+
+// 按字符（码点）截断，避免把 emoji 等代理对从中间切开
+function truncateDigest(text: string): string {
+  return [...text].slice(0, MAX_DIGEST_LENGTH).join('');
+}
+
+// 优先保留完整的二级标题，第一个标题就放不下时才截断
+function joinHeadingsWithinDigestLimit(headings: string[]): string {
+  let digest = '';
+
+  for (const heading of headings) {
+    const candidate = digest ? `${digest}；${heading}` : heading;
+    if ([...candidate].length > MAX_DIGEST_LENGTH) {
+      break;
+    }
+
+    digest = candidate;
+  }
+
+  return digest || truncateDigest(headings[0]);
+}
+
 function buildDigest(markdown: string, title?: string): string {
   const headings = extractSecondaryHeadings(markdown);
   if (headings.length > 0) {
-    return headings.join('；');
+    return joinHeadingsWithinDigestLimit(headings);
   }
 
   if (title?.trim()) {
-    return title.trim();
+    return truncateDigest(title.trim());
   }
 
   return '由 wxgzh 自动生成的公众号草稿';

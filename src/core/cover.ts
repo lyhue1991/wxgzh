@@ -42,15 +42,6 @@ interface PositionedPath {
   path: string;
 }
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
 function getCoverFont(): Font | undefined {
   if (!existsSync(COVER_TITLE_FONT_PATH)) {
     return undefined;

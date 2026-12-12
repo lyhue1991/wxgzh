@@ -1,11 +1,20 @@
 ---
 name: wxgzh
-description: 微信公众号文章发布工具。使用 wxgzh CLI 将 Markdown 文章发布到公众号草稿箱。触发场景：用户要发公众号文章、配置公众号 AppID/AppSecret、生成封面图、Markdown 转 HTML、多账号管理。
+description: 微信公众号文章发布工具。使用 wxgzh CLI 将 Markdown 文章发布到公众号草稿箱。触发场景：用户要发公众号文章、撰写公众号文章（按写作风格指引把握标题、结构、内容与结尾）、配置公众号 AppID/AppSecret、生成封面图、Markdown 转 HTML、多账号管理。
 ---
 
 # wxgzh
 
 封装 `@lyhue1991/wxgzh` 命令行工具，用于微信公众号文章发布。
+
+## 公众号文章写作风格指引
+
+撰写公众号文章时，按以下四点把握写作风格：
+
+1. **标题有钩子** - 用数字钩子、悬念钩子、情绪钩子等技巧引起读者兴趣。
+2. **结构有逻辑** - 按照时间、空间、主次等线索组织内容，使得文章结构清晰。
+3. **内容有质量** - 文章中要有金句、名场面、梗图、典型范例等读者容易传播、容易记住的内容。
+4. **结尾有互动** - 结尾给出互动问题，引导读者结合个人经验进行评论。
 
 ## 核心能力
 
@@ -109,8 +118,9 @@ wxgzh fix .wxgzh/article.html --no-upload
 - `--account <name>` - 指定公众号账号
 - `--cover <cover.jpg>` - 指定现成封面图；未传时默认自动生成
 - `--no-cover` - 禁用自动封面生成；适合 front matter 已配置 cover 的场景
-- `--digest <text>` - 覆盖文章摘要；未传时自动从正文提取
+- `--digest <text>` - 覆盖文章摘要；未传时用正文二级标题自动拼接（不超过 120 个字）
 - `--output-dir <dir>` - 中间产物输出目录
+- `--enable-comment` - 为本次草稿开启评论（评论默认开启，仅用于覆盖账号的默认关闭设置）
 
 ### publish 命令
 - `--article <file>` - HTML 正文路径（必填）
@@ -119,7 +129,7 @@ wxgzh fix .wxgzh/article.html --no-upload
 - `--title <title>` - 覆盖标题
 - `--author <name>` - 覆盖作者名
 - `--digest <text>` - 文章摘要
-- `--enable-comment` - 开启评论
+- `--enable-comment` - 开启评论（评论默认开启，仅用于覆盖账号的默认关闭设置）
 
 ### cover 命令
 - `--title <title>` - 封面标题
@@ -138,6 +148,7 @@ wxgzh fix .wxgzh/article.html --no-upload
 2. **配置文件位置** - `~/.config/wxgzh/wxgzh.json`
 3. **中间产物** - 默认输出到文章同级目录的 `.wxgzh/` 文件夹
 4. **多账号优先级** - 命令行 `--account` > front matter `account` > 环境变量 > 默认账号
+5. **评论开关** - 新草稿默认开启评论；`wxgzh config --disable-comment` 可按账号默认关闭，之后用 `--enable-comment` 为单篇文章开启
 
 ## 快速参考
 
