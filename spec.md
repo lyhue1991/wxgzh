@@ -11,7 +11,8 @@
 - 修复正文中的图片与不兼容结构，并可上传正文图片到微信。
 - 基于内置背景图或自定义背景图生成封面。
 - 上传封面并创建微信公众号草稿。
-- 提供一键流程：`md2html -> fix -> cover -> publish`。
+- 支持传入 `media_id` 原地更新已有草稿（普通文章与贴图均支持），更新时不会新增重复草稿。
+- 提供一键流程：`md2html -> fix -> cover -> publish`，传入 `--media-id` 时最后一步为更新草稿。
 - 支持发布微信公众号贴图（图片消息 / `newspic`）草稿，支持本地图片、图片目录或 Markdown 文件输入。
 - 支持在同一套用户配置中管理多个微信公众号账号，并在发布时按文章或命令选择目标账号。
 
@@ -39,13 +40,14 @@ wxgzh [article.md] [options]
 1. 转换 Markdown 为 HTML
 2. 修复 HTML 并上传正文图片
 3. 生成或使用现成封面
-4. 发布为微信公众号草稿
+4. 发布为微信公众号草稿；传入 `--media-id` 时更新指定已有草稿
 
 支持参数：
 
 - `--theme <theme>`：覆盖主题名
 - `--author <author>`：覆盖作者名
 - `--account <name>`：指定本次发布使用的公众号账号名
+- `--media-id <id>`：更新指定 `media_id` 的已有草稿，而不是新建草稿
 - `--cover <cover.jpg>`：指定现成封面图
 - `--no-cover`：禁用自动生成封面
 - `--digest <digest>`：覆盖摘要；未传时由正文二级标题自动拼接，总长度不超过 120 个字
@@ -61,6 +63,7 @@ wxgzh article.md --theme blue
 wxgzh article.md --author "wxgzh" --digest "这是一篇摘要"
 wxgzh article.md --cover ./cover.jpg
 wxgzh article.md --no-cover
+wxgzh article.md --media-id 草稿media_id
 ```
 
 说明：
@@ -68,6 +71,7 @@ wxgzh article.md --no-cover
 - 默认中间产物目录为文章同级的 `.wxgzh/`。
 - 若未传 `--cover` 且未指定 `--no-cover`，会自动生成简易封面。
 - 根命令会直接调用微信接口，因此要求已选中的账号已配置 `appid` 与 `appsecret`。
+- 传入 `--media-id` 时，转换、图片上传与封面处理流程不变，最后调用 `draft/update` 原地替换该草稿的第 0 篇文章；`media_id` 不变。
 - 账号选择顺序为：命令行 `--account` > front matter `account` > 环境变量 `WX_ACCOUNT` > 用户配置中的默认账号。
 
 ---
@@ -230,6 +234,7 @@ wxgzh publish --article <article.html> --cover <cover.jpg> [options]
 - `--article <article.html>`：正文 HTML 路径
 - `--cover <cover.jpg>`：封面图路径
 - `--account <name>`：指定本次发布使用的公众号账号名
+- `--media-id <id>`：更新指定 `media_id` 的已有草稿，而不是新建草稿
 - `--title <title>`：覆盖标题
 - `--author <author>`：覆盖作者名
 - `--digest <digest>`：覆盖摘要
@@ -241,12 +246,13 @@ wxgzh publish --article <article.html> --cover <cover.jpg> [options]
 wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg
 wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --account 公众号名称1
 wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --title "新的标题"
+wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --media-id 草稿media_id
 ```
 
 说明：
 
-- 会先上传封面图，再创建草稿。
-- 标题、作者、摘要、评论开关都支持命令参数覆盖 HTML 元数据与默认配置。
+- 会先上传封面图，再创建草稿；传入 `--media-id` 时改为更新指定草稿，复用原草稿 ID，并用新上传的封面替换原封面。
+- 标题、作者、摘要、评论开关都支持命令参数覆盖 HTML 元数据与默认配置；更新时也会按这些规则重新计算并写入草稿。
 - 账号选择顺序为：命令行 `--account` > HTML 元数据中的 `account` > 环境变量 `WX_ACCOUNT` > 用户配置中的默认账号。
 
 ---
@@ -267,6 +273,7 @@ wxgzh newspic [markdown.md] [options]
 - `--image <path>`：图片路径（支持本地路径或 URL，可重复传入）
 - `--images <dir>`：图片目录路径（自动按文件名自然排序读取目录中的图片）
 - `--account <name>`：指定本次发布使用的公众号账号名
+- `--media-id <id>`：更新指定 `media_id` 的已有贴图草稿，而不是新建草稿
 - `--author <author>`：覆盖作者名（不超过 16 个字）
 - `--enable-comment`：开启评论
 - `--no-enable-comment`：关闭评论
@@ -279,12 +286,14 @@ wxgzh newspic --title "周末随手拍" --content "分享几张照片" --image .
 wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/
 wxgzh newspic note.md
 wxgzh newspic note.md --images ./photos/ --account 公众号名称1
+wxgzh newspic note.md --media-id 草稿media_id
 wxgzh pic --title "预览" --content "校验内容" --images ./photos/ --dry-run
 ```
 
 说明：
 
 - 贴图无需生成封面图，也不使用富文本 HTML；上传的每张图片都会调用 `material/add_material?type=image` 获取永久素材 `media_id`。
+- 传入 `--media-id` 时，会上传新的贴图图片素材，并通过 `draft/update` 替换指定已有贴图草稿的内容与图片列表。
 - 若同时传入 `--images` 或 `--image` 与 `[markdown]`，优先使用命令行传入的图片列表。
 - 标题（≤ 32 字）、正文（≤ 1000 字）、作者（≤ 16 字）及图片张数（1 ~ 20 张）超过限制时直接校验报错。
 - 图片张数超过 9 张且不超过 20 张时允许创建草稿，同时输出 `warn` 提示（部分后台或客户端界面可能推荐 9 张以内）。
@@ -556,6 +565,34 @@ POST https://api.weixin.qq.com/cgi-bin/draft/add
   ]
 }
 ```
+
+### 5. 修改草稿
+
+```http
+POST https://api.weixin.qq.com/cgi-bin/draft/update
+```
+
+请求体核心字段（`articles` 为单个文章对象，`index` 固定为 `0`，因为 `wxgzh` 每篇草稿只包含一篇文章）：
+
+```json
+{
+  "media_id": "待更新草稿的 media_id",
+  "index": 0,
+  "articles": {
+    "title": "标题",
+    "author": "作者",
+    "digest": "摘要",
+    "content": "HTML 内容",
+    "thumb_media_id": "新封面 media_id",
+    "need_open_comment": 1,
+    "only_fans_can_comment": 0
+  }
+}
+```
+
+- 普通文章与贴图（`newspic`）共用该接口；贴图的 `articles` 结构同 `draft/add` 中的贴图对象。
+- 更新成功后原 `media_id` 保持不变。
+- 更新前会校验 `media_id` 非空，并复用与创建草稿相同的字段组装与贴图图片数量校验逻辑。
 
 ---
 

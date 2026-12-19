@@ -370,4 +370,93 @@ describe.skipIf(!canRedirectHome)('publishNewspic', () => {
       }
     );
   });
+
+  it('传入 mediaId 时上传新的图片素材并更新已有 newspic 草稿', async () => {
+    await configModule.saveAccountConfig('主号', {
+      appid: 'wx-main',
+      appsecret: 'secret-main'
+    });
+
+    const img = await createImage('updated.jpg');
+
+    http.get.mockResolvedValue({ data: { access_token: 'TOKEN_UPDATE', expires_in: 7200 } });
+    http.post
+      .mockResolvedValueOnce({ data: { media_id: 'IMG_MEDIA_UPDATED' } })
+      .mockResolvedValueOnce({ data: { errcode: 0, errmsg: 'ok' } });
+
+    const result = await newspic.publishNewspic({
+      title: '更新后的贴图标题',
+      author: '作者',
+      content: '更新后的贴图正文',
+      images: [img],
+      enableComment: false,
+      mediaId: 'EXISTING_NEWSPIC_ID'
+    });
+
+    expect(result).toEqual({ errcode: 0, errmsg: 'ok' });
+    expect(http.post).toHaveBeenCalledTimes(2);
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      'https://api.weixin.qq.com/cgi-bin/draft/update',
+      {
+        media_id: 'EXISTING_NEWSPIC_ID',
+        index: 0,
+        articles: {
+          article_type: 'newspic',
+          title: '更新后的贴图标题',
+          author: '作者',
+          content: '更新后的贴图正文',
+          need_open_comment: 0,
+          only_fans_can_comment: 0,
+          image_info: {
+            image_list: [{ image_media_id: 'IMG_MEDIA_UPDATED' }]
+          }
+        }
+      },
+      {
+        params: { access_token: 'TOKEN_UPDATE' },
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      }
+    );
+  });
+
+  it('传入空白 mediaId 时在准备阶段即报错，不触发图片上传，并规范化有效 mediaId', async () => {
+    await configModule.saveAccountConfig('主号', {
+      appid: 'wx-main',
+      appsecret: 'secret-main'
+    });
+
+    const img = await createImage('check-id.jpg');
+
+    await expect(
+      newspic.publishNewspic({
+        title: '空白 ID 测试',
+        content: '正文内容',
+        images: [img],
+        mediaId: '   '
+      })
+    ).rejects.toThrow('缺少草稿 media_id');
+
+    await expect(
+      newspic.publishNewspic({
+        title: '干跑空白 ID 测试',
+        content: '正文内容',
+        images: [img],
+        mediaId: '',
+        dryRun: true
+      })
+    ).rejects.toThrow('缺少草稿 media_id');
+
+    expect(http.get).not.toHaveBeenCalled();
+    expect(http.post).not.toHaveBeenCalled();
+
+    const preview = await newspic.publishNewspic({
+      title: '规范化 ID 测试',
+      content: '正文内容',
+      images: [img],
+      mediaId: '  DRAFT_TRIM  ',
+      dryRun: true
+    });
+    expect(preview).toMatchObject({ dryRun: true, mediaId: 'DRAFT_TRIM' });
+  });
 });

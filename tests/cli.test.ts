@@ -18,16 +18,19 @@ async function loadCli(): Promise<{
   registerConfigCommand: typeof import('../src/cli/config').registerConfigCommand;
   registerMd2HtmlCommand: typeof import('../src/cli/md2html').registerMd2HtmlCommand;
   registerNewspicCommand: typeof import('../src/cli/newspic').registerNewspicCommand;
+  registerPublishCommand: typeof import('../src/cli/publish').registerPublishCommand;
 }> {
-  const [config, md2html, newspic] = await Promise.all([
+  const [config, md2html, newspic, publish] = await Promise.all([
     import('../src/cli/config'),
     import('../src/cli/md2html'),
-    import('../src/cli/newspic')
+    import('../src/cli/newspic'),
+    import('../src/cli/publish')
   ]);
   return {
     registerConfigCommand: config.registerConfigCommand,
     registerMd2HtmlCommand: md2html.registerMd2HtmlCommand,
-    registerNewspicCommand: newspic.registerNewspicCommand
+    registerNewspicCommand: newspic.registerNewspicCommand,
+    registerPublishCommand: publish.registerPublishCommand
   };
 }
 
@@ -149,6 +152,178 @@ describe.skipIf(!canRedirectHome)('md2html 命令', () => {
   });
 });
 
+describe.skipIf(!canRedirectHome)('publish 命令', () => {
+  it('传入 --media-id 时上传新封面并原地更新已有草稿', async () => {
+    await runConfig('--account', '主号', '--appid', 'wx-main', '--appsecret', 'secret-main');
+    vi.mocked(console.log).mockClear();
+
+    const articlePath = path.join(tempDir, 'article.html');
+    const coverPath = path.join(tempDir, 'cover.jpg');
+    await writeFile(
+      articlePath,
+      [
+        '<!DOCTYPE html><html><head>',
+        '<meta name="wxgzh:title" content="更新后的文章标题">',
+        '<meta name="wxgzh:author" content="测试作者">',
+        '<meta name="wxgzh:digest" content="更新后的摘要">',
+        '<meta name="wxgzh:account" content="主号">',
+        '</head><body><div id="write"><article><p>更新后的正文</p></article></div></body></html>'
+      ].join(''),
+      'utf8'
+    );
+    await writeFile(coverPath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+    http.get.mockResolvedValue({ data: { access_token: 'TOKEN_CLI', expires_in: 7200 } });
+    http.post
+      .mockResolvedValueOnce({ data: { media_id: 'THUMB_UPDATED' } })
+      .mockResolvedValueOnce({ data: { errcode: 0, errmsg: 'ok' } });
+
+    await createProgram(cli.registerPublishCommand).parseAsync([
+      'node',
+      'wxgzh',
+      'publish',
+      '--article',
+      articlePath,
+      '--cover',
+      coverPath,
+      '--media-id',
+      'EXISTING_DRAFT_ID'
+    ]);
+
+    expect(http.post).toHaveBeenCalledTimes(2);
+    expect(http.post).toHaveBeenNthCalledWith(
+      1,
+      'https://api.weixin.qq.com/cgi-bin/material/add_material',
+      expect.anything(),
+      { params: { access_token: 'TOKEN_CLI', type: 'thumb' }, headers: expect.anything() }
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      'https://api.weixin.qq.com/cgi-bin/draft/update',
+      {
+        media_id: 'EXISTING_DRAFT_ID',
+        index: 0,
+        articles: {
+          title: '更新后的文章标题',
+          author: '测试作者',
+          digest: '更新后的摘要',
+          content: '<p>更新后的正文</p>',
+          thumb_media_id: 'THUMB_UPDATED',
+          need_open_comment: 1,
+          only_fans_can_comment: 0
+        }
+      },
+      {
+        params: { access_token: 'TOKEN_CLI' },
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      }
+    );
+    expect(readLoggedOutput()).toContain('草稿更新成功');
+  });
+
+  it('传入空白 --media-id 时直接报错，不会先上传封面图', async () => {
+    await runConfig('--account', '主号', '--appid', 'wx-main', '--appsecret', 'secret-main');
+
+    const articlePath = path.join(tempDir, 'article.html');
+    const coverPath = path.join(tempDir, 'cover.jpg');
+    await writeFile(articlePath, '<!DOCTYPE html><html><body><p>正文</p></body></html>', 'utf8');
+    await writeFile(coverPath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+    await expect(
+      createProgram(cli.registerPublishCommand).parseAsync([
+        'node',
+        'wxgzh',
+        'publish',
+        '--article',
+        articlePath,
+        '--cover',
+        coverPath,
+        '--media-id',
+        '   '
+      ])
+    ).rejects.toThrow('缺少草稿 media_id');
+
+    expect(http.get).not.toHaveBeenCalled();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('支持父命令透传全局 --media-id，且子命令 --media-id 与 --cover 始终优先于父命令', async () => {
+    await runConfig('--account', '主号', '--appid', 'wx-main', '--appsecret', 'secret-main');
+    vi.mocked(console.log).mockClear();
+
+    const articlePath = path.join(tempDir, 'article.html');
+    const coverPath = path.join(tempDir, 'cover.jpg');
+    await writeFile(
+      articlePath,
+      '<!DOCTYPE html><html><head><meta name="wxgzh:title" content="标题"></head><body><div id="write"><article><p>正文</p></article></div></body></html>',
+      'utf8'
+    );
+    await writeFile(coverPath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+    const buildRootWithPublish = (): Command => {
+      const program = new Command();
+      program.enablePositionalOptions();
+      program.exitOverride().configureOutput({ writeOut: () => {}, writeErr: () => {} });
+      program.option('--media-id <id>').option('--account <name>').option('--cover <cover.jpg>').option('--no-cover');
+      cli.registerPublishCommand(program);
+      return program;
+    };
+
+    http.get.mockResolvedValue({ data: { access_token: 'TOKEN_GLOBAL', expires_in: 7200 } });
+    http.post
+      .mockResolvedValueOnce({ data: { media_id: 'THUMB_1' } })
+      .mockResolvedValueOnce({ data: { errcode: 0, errmsg: 'ok' } });
+
+    // 父命令有 --media-id 和 --no-cover 时，子命令应继承 --media-id 且保留子命令必填 --cover
+    await buildRootWithPublish().parseAsync([
+      'node',
+      'wxgzh',
+      '--media-id',
+      'GLOBAL_DRAFT_ID',
+      '--no-cover',
+      'publish',
+      '--article',
+      articlePath,
+      '--cover',
+      coverPath
+    ]);
+
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      'https://api.weixin.qq.com/cgi-bin/draft/update',
+      expect.objectContaining({ media_id: 'GLOBAL_DRAFT_ID' }),
+      expect.anything()
+    );
+
+    http.post.mockReset();
+    http.post
+      .mockResolvedValueOnce({ data: { media_id: 'THUMB_2' } })
+      .mockResolvedValueOnce({ data: { errcode: 0, errmsg: 'ok' } });
+
+    // 父子同时提供 --media-id 时，子命令应优先
+    await buildRootWithPublish().parseAsync([
+      'node',
+      'wxgzh',
+      '--media-id',
+      'GLOBAL_DRAFT_ID',
+      'publish',
+      '--article',
+      articlePath,
+      '--cover',
+      coverPath,
+      '--media-id',
+      'LOCAL_DRAFT_ID'
+    ]);
+
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      'https://api.weixin.qq.com/cgi-bin/draft/update',
+      expect.objectContaining({ media_id: 'LOCAL_DRAFT_ID' }),
+      expect.anything()
+    );
+  });
+});
+
 describe.skipIf(!canRedirectHome)('newspic 命令', () => {
   it('支持通过 --images 目录和 --dry-run 预览贴图，超过 9 张只打印 warn', async () => {
     const photosDir = path.join(tempDir, 'photos');
@@ -255,5 +430,111 @@ describe.skipIf(!canRedirectHome)('newspic 命令', () => {
         img
       ])
     ).rejects.toThrow('贴图标题不能超过 32 个字');
+  });
+
+  it('传入 --media-id 时原地更新已有贴图草稿', async () => {
+    await runConfig('--account', '主号', '--appid', 'wx-main', '--appsecret', 'secret-main');
+    vi.mocked(console.log).mockClear();
+
+    const img = path.join(tempDir, 'updated.jpg');
+    await writeFile(img, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+    http.get.mockResolvedValue({ data: { access_token: 'TOKEN_PIC', expires_in: 7200 } });
+    http.post
+      .mockResolvedValueOnce({ data: { media_id: 'IMG_MEDIA_UPDATED' } })
+      .mockResolvedValueOnce({ data: { errcode: 0, errmsg: 'ok' } });
+
+    await createProgram(cli.registerNewspicCommand).parseAsync([
+      'node',
+      'wxgzh',
+      'newspic',
+      '--title',
+      '更新贴图',
+      '--content',
+      '更新贴图正文',
+      '--image',
+      img,
+      '--media-id',
+      'EXISTING_NEWSPIC_ID',
+      '--no-enable-comment'
+    ]);
+
+    expect(http.post).toHaveBeenCalledTimes(2);
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      'https://api.weixin.qq.com/cgi-bin/draft/update',
+      {
+        media_id: 'EXISTING_NEWSPIC_ID',
+        index: 0,
+        articles: {
+          article_type: 'newspic',
+          title: '更新贴图',
+          content: '更新贴图正文',
+          need_open_comment: 0,
+          only_fans_can_comment: 0,
+          image_info: {
+            image_list: [{ image_media_id: 'IMG_MEDIA_UPDATED' }]
+          }
+        }
+      },
+      {
+        params: { access_token: 'TOKEN_PIC' },
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      }
+    );
+    expect(readLoggedOutput()).toContain('贴图草稿更新成功');
+  });
+
+  it('传入空白 --media-id 时直接报错且不上传贴图图片，子命令 --media-id 优先于父命令', async () => {
+    await runConfig('--account', '主号', '--appid', 'wx-main', '--appsecret', 'secret-main');
+    vi.mocked(console.log).mockClear();
+
+    const img = path.join(tempDir, 'updated.jpg');
+    await writeFile(img, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+    await expect(
+      createProgram(cli.registerNewspicCommand).parseAsync([
+        'node',
+        'wxgzh',
+        'newspic',
+        '--title',
+        '空白ID',
+        '--content',
+        '正文',
+        '--image',
+        img,
+        '--media-id',
+        '   '
+      ])
+    ).rejects.toThrow('缺少草稿 media_id');
+
+    expect(http.get).not.toHaveBeenCalled();
+    expect(http.post).not.toHaveBeenCalled();
+
+    const program = new Command();
+    program.enablePositionalOptions();
+    program.exitOverride().configureOutput({ writeOut: () => {}, writeErr: () => {} });
+    program.option('--media-id <id>').option('--account <name>');
+    cli.registerNewspicCommand(program);
+
+    await program.parseAsync([
+      'node',
+      'wxgzh',
+      '--media-id',
+      'GLOBAL_PIC_ID',
+      'newspic',
+      '--title',
+      '覆盖测试',
+      '--content',
+      '正文',
+      '--image',
+      img,
+      '--media-id',
+      '  LOCAL_PIC_ID  ',
+      '--dry-run'
+    ]);
+
+    const output = JSON.parse(readLoggedOutput()) as { mediaId?: string };
+    expect(output.mediaId).toBe('LOCAL_PIC_ID');
   });
 });

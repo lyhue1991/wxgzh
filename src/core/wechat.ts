@@ -46,6 +46,19 @@ function assertWechatResponse(data: Record<string, unknown>, fallbackMessage: st
   }
 }
 
+export function normalizeDraftMediaId(mediaId: string | undefined): string | undefined {
+  if (mediaId === undefined) {
+    return undefined;
+  }
+
+  const normalized = mediaId.trim();
+  if (!normalized) {
+    throw new Error('缺少草稿 media_id');
+  }
+
+  return normalized;
+}
+
 function guessContentType(fileName: string): string {
   const ext = path.extname(fileName).toLowerCase();
   if (ext === '.png') {
@@ -241,10 +254,7 @@ export class WechatClient {
     return this.uploadMaterial(source, 'image', '上传贴图图片失败', '微信未返回图片 media_id');
   }
 
-  async createDraft(payload: DraftPayload): Promise<Record<string, unknown>> {
-    const accessToken = await this.getAccessToken();
-    let article: Record<string, unknown>;
-
+  private buildDraftArticle(payload: DraftPayload): Record<string, unknown> {
     if (payload.articleType === 'newspic') {
       if (payload.imageMediaIds.length === 0) {
         throw new Error('贴图至少需要 1 张图片');
@@ -254,7 +264,7 @@ export class WechatClient {
         throw new Error(`贴图最多支持 20 张图片，当前为 ${payload.imageMediaIds.length} 张`);
       }
 
-      article = {
+      return {
         article_type: 'newspic',
         title: payload.title,
         ...(payload.author ? { author: payload.author } : {}),
@@ -265,17 +275,22 @@ export class WechatClient {
           image_list: payload.imageMediaIds.map((mediaId) => ({ image_media_id: mediaId }))
         }
       };
-    } else {
-      article = {
-        title: payload.title,
-        author: payload.author,
-        digest: payload.digest,
-        content: payload.content,
-        thumb_media_id: payload.thumbMediaId,
-        need_open_comment: payload.enableComment ? 1 : 0,
-        only_fans_can_comment: 0
-      };
     }
+
+    return {
+      title: payload.title,
+      author: payload.author,
+      digest: payload.digest,
+      content: payload.content,
+      thumb_media_id: payload.thumbMediaId,
+      need_open_comment: payload.enableComment ? 1 : 0,
+      only_fans_can_comment: 0
+    };
+  }
+
+  async createDraft(payload: DraftPayload): Promise<Record<string, unknown>> {
+    const accessToken = await this.getAccessToken();
+    const article = this.buildDraftArticle(payload);
 
     const response = await http.post(
       'https://api.weixin.qq.com/cgi-bin/draft/add',
@@ -290,6 +305,33 @@ export class WechatClient {
 
     const data = response.data as Record<string, unknown>;
     assertWechatResponse(data, '创建草稿失败');
+    return data;
+  }
+
+  async updateDraft(mediaId: string, payload: DraftPayload): Promise<Record<string, unknown>> {
+    const normalizedMediaId = normalizeDraftMediaId(mediaId);
+    if (!normalizedMediaId) {
+      throw new Error('缺少草稿 media_id');
+    }
+
+    const accessToken = await this.getAccessToken();
+    const article = this.buildDraftArticle(payload);
+
+    const response = await http.post(
+      'https://api.weixin.qq.com/cgi-bin/draft/update',
+      {
+        media_id: normalizedMediaId,
+        index: 0,
+        articles: article
+      },
+      {
+        params: { access_token: accessToken },
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      }
+    );
+
+    const data = response.data as Record<string, unknown>;
+    assertWechatResponse(data, '更新草稿失败');
     return data;
   }
 }

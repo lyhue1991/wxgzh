@@ -8,6 +8,7 @@ import dotenv from 'dotenv';
 import { createCover } from '../core/cover';
 import { parseMarkdown } from '../core/parser';
 import { assertThemeExists, listAvailableThemes } from '../core/themes';
+import { normalizeDraftMediaId } from '../core/wechat';
 import { loadConfig, resolveWechatCredentials } from '../utils/config';
 import { ensureParentDir } from '../utils/fs';
 import { info, warn } from '../utils/logger';
@@ -27,12 +28,14 @@ const EXAMPLES_TEXT = [
   '  $ wxgzh article.md --theme blue',
   '  $ wxgzh article.md --author "wxgzh" --digest "这是一篇摘要"',
   '  $ wxgzh article.md --cover ./cover.jpg',
+  '  $ wxgzh article.md --media-id 草稿media_id',
   '  $ wxgzh config --list',
   '  $ wxgzh config --list-themes',
   '  $ wxgzh md2html --from article.md --to .wxgzh/article.html',
   '  $ wxgzh fix .wxgzh/article.html --no-upload',
   '  $ wxgzh cover --title "我的文章" --to .wxgzh/cover.jpg',
   '  $ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg',
+  '  $ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --media-id 草稿media_id',
   '  $ wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/',
   '  $ wxgzh newspic note.md --account 公众号名称1'
 ].join('\n');
@@ -56,6 +59,7 @@ interface RootOptions {
   digest?: string;
   outputDir?: string;
   enableComment?: boolean;
+  mediaId?: string;
 }
 
 function resolveCoverValue(value: string | boolean | undefined): string | undefined {
@@ -63,6 +67,7 @@ function resolveCoverValue(value: string | boolean | undefined): string | undefi
 }
 
 async function runDefaultPipeline(articlePath: string, options: RootOptions): Promise<void> {
+  const mediaId = normalizeDraftMediaId(options.mediaId);
   const absoluteArticle = path.resolve(articlePath);
   const outputDir = path.resolve(options.outputDir ?? path.join(path.dirname(absoluteArticle), '.wxgzh'));
   const articleBaseName = path.basename(absoluteArticle, path.extname(absoluteArticle));
@@ -116,7 +121,8 @@ async function runDefaultPipeline(articlePath: string, options: RootOptions): Pr
     title,
     author,
     digest,
-    enableComment: options.enableComment ?? parsed.metadata.enableComment ?? config.enableComment
+    enableComment: options.enableComment ?? parsed.metadata.enableComment ?? config.enableComment,
+    mediaId
   });
 
   console.log(JSON.stringify(result, null, 2));
@@ -131,7 +137,7 @@ async function main(): Promise<void> {
 
   program
     .name('wxgzh')
-    .description('把 Markdown 文章处理成微信公众号草稿，支持主题、图片修复、封面生成与一键发布')
+    .description('把 Markdown 文章处理成微信公众号草稿，支持主题、图片修复、封面生成与一键发布或更新')
     .usage('[article.md] [options]')
     .helpOption('-h, --help', '查看帮助')
     .version(getCliVersion(), '-V, --version', '查看版本')
@@ -140,6 +146,7 @@ async function main(): Promise<void> {
     .option('--theme <theme>', `指定主题名，可用值：${listAvailableThemes().join(', ')}`)
     .option('--author <author>', '覆盖作者名；未传时优先使用 front matter 或 config 中的 author')
     .option('--account <name>', '指定本次发布使用的公众号账号')
+    .option('--media-id <id>', '更新指定 media_id 的已有草稿，而不是新建草稿')
     .option('--cover <cover.jpg>', '指定现成封面图；未传时默认自动生成')
     .option('--no-cover', '禁用自动封面生成；适合 front matter 已配置 cover 的场景')
     .option('--digest <digest>', '覆盖文章摘要；未传时用正文二级标题自动拼接（不超过 120 个字）')

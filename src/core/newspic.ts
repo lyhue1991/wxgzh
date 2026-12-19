@@ -6,7 +6,7 @@ import * as cheerio from 'cheerio';
 import type { WxgzhConfig } from '../types';
 import { loadConfig, resolveWechatCredentials } from '../utils/config';
 import { parseMarkdown } from './parser';
-import { WechatClient } from './wechat';
+import { normalizeDraftMediaId, WechatClient } from './wechat';
 
 export const MAX_NEWSPIC_TITLE_LENGTH = 32;
 export const MAX_NEWSPIC_AUTHOR_LENGTH = 16;
@@ -42,6 +42,7 @@ export interface PrepareNewspicOptions {
   images?: string[];
   imagesDir?: string;
   enableComment?: boolean;
+  mediaId?: string;
 }
 
 export interface PreparedNewspic {
@@ -53,6 +54,7 @@ export interface PreparedNewspic {
   enableComment: boolean;
   warnings: string[];
   config: WxgzhConfig;
+  mediaId?: string;
 }
 
 export interface PublishNewspicOptions extends PrepareNewspicOptions {
@@ -346,6 +348,7 @@ export async function validateNewspicInput(input: {
 }
 
 export async function prepareNewspic(options: PrepareNewspicOptions): Promise<PreparedNewspic> {
+  const mediaId = normalizeDraftMediaId(options.mediaId);
   let markdownMetadataTitle: string | undefined;
   let markdownMetadataAuthor: string | undefined;
   let markdownMetadataAccount: string | undefined;
@@ -403,14 +406,16 @@ export async function prepareNewspic(options: PrepareNewspicOptions): Promise<Pr
     ...(config.account ? { account: config.account } : {}),
     enableComment,
     warnings,
-    config
+    config,
+    ...(mediaId !== undefined ? { mediaId } : {})
   };
 }
 
 export async function publishPreparedNewspic(
   prepared: PreparedNewspic,
-  options?: { wechat?: WechatClient }
+  options?: { wechat?: WechatClient; mediaId?: string }
 ): Promise<Record<string, unknown>> {
+  const mediaId = normalizeDraftMediaId(options?.mediaId ?? prepared.mediaId);
   const wechat = options?.wechat ?? new WechatClient(resolveWechatCredentials(prepared.config));
   const imageMediaIds: string[] = [];
 
@@ -419,14 +424,20 @@ export async function publishPreparedNewspic(
     imageMediaIds.push(uploaded.mediaId);
   }
 
-  return wechat.createDraft({
-    articleType: 'newspic',
+  const payload = {
+    articleType: 'newspic' as const,
     title: prepared.title,
     author: prepared.author,
     content: prepared.content,
     imageMediaIds,
     enableComment: prepared.enableComment
-  });
+  };
+
+  if (mediaId !== undefined) {
+    return wechat.updateDraft(mediaId, payload);
+  }
+
+  return wechat.createDraft(payload);
 }
 
 export async function publishNewspic(options: PublishNewspicOptions): Promise<Record<string, unknown>> {
@@ -444,9 +455,10 @@ export async function publishNewspic(options: PublishNewspicOptions): Promise<Re
       imageCount: prepared.images.length,
       images: prepared.images,
       enableComment: prepared.enableComment,
-      warnings: prepared.warnings
+      warnings: prepared.warnings,
+      ...(prepared.mediaId !== undefined ? { mediaId: prepared.mediaId } : {})
     };
   }
 
-  return publishPreparedNewspic(prepared, { wechat: options.wechat });
+  return publishPreparedNewspic(prepared, { wechat: options.wechat, mediaId: prepared.mediaId });
 }

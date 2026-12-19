@@ -79,6 +79,7 @@
 - 查看示例命令：`node dist/cli/index.js examples`
 - 查看贴图命令帮助：`node dist/cli/index.js newspic --help`
 - 本地转换 Markdown：`node dist/cli/index.js article.md`
+- 原地更新已有草稿：`node dist/cli/index.js article.md --media-id <草稿media_id>`（`publish` 与 `newspic` 同样支持 `--media-id`）
 - 仅转 HTML：`node dist/cli/index.js md2html --from article.md --to .wxgzh/article.html`
 - 预览贴图草稿：`node dist/cli/index.js newspic --title "标题" --content "正文" --images ./photos/ --dry-run`
 
@@ -181,7 +182,7 @@ import { loadConfig } from '../utils/config';
 - 涉及主题名等受限值时，要先做校验，例如 `assertThemeExists()`。
 - 对密钥类信息输出时必须脱敏，参考 `maskSecret()`。
 - 含密钥的文件（用户配置、token 缓存）统一用 `writePrivateTextFile()` 写入，权限固定为 `600`。
-- 自动生成的摘要总长度不能超过 120 个字，这是微信 `draft/add` 接口的限制。
+- 自动生成的摘要总长度不能超过 120 个字，这是微信 `draft/add` 与 `draft/update` 接口的限制。
 
 ## 16. 文件与路径处理约定
 
@@ -203,6 +204,7 @@ import { loadConfig } from '../utils/config';
 - 命令描述、帮助文案、错误提示保持中文。
 - 新增 CLI 参数时，同时补充帮助说明与示例。
 - 能复用已有 pipeline 时，不要创建重复命令。
+- 原地更新已有草稿统一通过 `--media-id` 复用根命令、`publish`、`newspic`，不要另建重复的 `update` 子命令。
 
 ## 19. 依赖与发布相关约定
 

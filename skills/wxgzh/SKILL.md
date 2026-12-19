@@ -1,6 +1,6 @@
 ---
 name: wxgzh
-description: 微信公众号文章与贴图发布工具。使用 wxgzh CLI 将 Markdown 文章或图片+文案（贴图/图片消息）发布到公众号草稿箱。触发场景：用户要发公众号文章、撰写公众号文章（按写作风格指引把握标题、结构、内容与结尾）、创作或发布公众号贴图/图片消息/小绿书（按贴图风格指引把握首图钩子、多图叙事、视觉卡片设计及短文案）、配置公众号 AppID/AppSecret、生成封面图、Markdown 转 HTML、多账号管理。
+description: 微信公众号文章与贴图发布工具。使用 wxgzh CLI 将 Markdown 文章或图片+文案（贴图/图片消息）发布到公众号草稿箱，或按 media_id 原地更新已有草稿。触发场景：用户要发公众号文章、撰写公众号文章（按写作风格指引把握标题、结构、内容与结尾）、创作或发布公众号贴图/图片消息/小绿书（按贴图风格指引把握首图钩子、多图叙事、视觉卡片设计及短文案）、更新已有公众号草稿、配置公众号 AppID/AppSecret、生成封面图、Markdown 转 HTML、多账号管理。
 ---
 
 # wxgzh
@@ -44,11 +44,12 @@ description: 微信公众号文章与贴图发布工具。使用 wxgzh CLI 将 M
 ## 核心能力
 
 1. **一键发布文章** - Markdown → 公众号草稿箱
-2. **发布贴图（图片消息）** - 图片/图片目录/Markdown → `newspic` 贴图草稿箱
-3. **配置管理** - AppID/AppSecret 多账号配置
-4. **封面生成** - 自动生成或自定义封面图
-5. **格式转换** - Markdown → 公众号 HTML
-6. **多账号支持** - 管理多个公众号账号
+2. **原地更新草稿** - 通过 `--media-id` 更新已有文章或贴图草稿，不产生重复草稿
+3. **发布贴图（图片消息）** - 图片/图片目录/Markdown → `newspic` 贴图草稿箱
+4. **配置管理** - AppID/AppSecret 多账号配置
+5. **封面生成** - 自动生成或自定义封面图
+6. **格式转换** - Markdown → 公众号 HTML
+7. **多账号支持** - 管理多个公众号账号
 
 ## 工作流程
 
@@ -90,6 +91,24 @@ wxgzh config --account 公众号名称1 --appid 你的AppID --appsecret 你的Ap
 wxgzh article.md --author "文章作者姓名"
 ```
 
+成功结果中的 `media_id` 是草稿唯一标识，请保存，后续更新复用。
+
+### 更新已有草稿（不新建重复草稿）
+
+当用户要修改已经推送过的草稿时，把原草稿的 `media_id` 传给 `--media-id`：
+```bash
+# 一键流程：重新转换、上传新图片/封面并更新原草稿
+wxgzh article.md --media-id 草稿media_id
+
+# 分步发布流程：复用已处理好的 HTML 与封面更新原草稿
+wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --media-id 草稿media_id
+
+# 更新贴图（图片消息）草稿
+wxgzh newspic note.md --media-id 草稿media_id
+```
+
+更新会替换标题、正文、摘要、评论开关和封面（贴图为图片列表），原 `media_id` 保持不变；不要省略 `--media-id`，否则会新建一篇重复草稿。
+
 ### 多账号管理
 
 支持管理多个公众号账号：
@@ -128,6 +147,9 @@ wxgzh cover --title "标题" --to .wxgzh/cover.jpg
 
 # 第4步：发布草稿
 wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg
+
+# 如果要更新已有草稿，追加 --media-id
+wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --media-id 草稿media_id
 ```
 
 ### 仅转换格式（不上传图片）
@@ -147,6 +169,9 @@ wxgzh newspic note.md
 
 # 仅做本地解析和校验预览，不上传图片
 wxgzh pic note.md --dry-run
+
+# 更新已有贴图草稿
+wxgzh newspic note.md --media-id 草稿media_id
 ```
 
 ## 完整参数说明
@@ -155,6 +180,7 @@ wxgzh pic note.md --dry-run
 - `--author <name>` - 作者名
 - `--theme <theme>` - 主题样式（black/blue/brown/default/red）
 - `--account <name>` - 指定公众号账号
+- `--media-id <id>` - 更新指定 `media_id` 的已有草稿，而不是新建草稿
 - `--cover <cover.jpg>` - 指定现成封面图；未传时默认自动生成
 - `--no-cover` - 禁用自动封面生成；适合 front matter 已配置 cover 的场景
 - `--digest <text>` - 覆盖文章摘要；未传时用正文二级标题自动拼接（不超过 120 个字）
@@ -164,6 +190,7 @@ wxgzh pic note.md --dry-run
 ### publish 命令
 - `--article <file>` - HTML 正文路径（必填）
 - `--cover <file>` - 封面图路径（必填）
+- `--media-id <id>` - 更新指定 `media_id` 的已有草稿，而不是新建草稿
 - `--account <name>` - 指定本次发布使用的公众号账号
 - `--title <title>` - 覆盖标题
 - `--author <name>` - 覆盖作者名
@@ -187,6 +214,7 @@ wxgzh pic note.md --dry-run
 - `--content <text>` - 贴图纯文本正文（≤ 1000 字；超限直接报错）
 - `--image <path>` - 图片路径（可重复传入，支持本地路径或 URL）
 - `--images <dir>` - 图片目录（按文件名自然顺序读取图片）
+- `--media-id <id>` - 更新指定 `media_id` 的已有贴图草稿，而不是新建草稿
 - `--account <name>` - 指定本次发布使用的公众号账号
 - `--author <name>` - 覆盖作者名（≤ 16 字）
 - `--enable-comment` / `--no-enable-comment` - 开启或关闭评论
@@ -200,6 +228,7 @@ wxgzh pic note.md --dry-run
 3. **中间产物** - 默认输出到文章同级目录的 `.wxgzh/` 文件夹
 4. **多账号优先级** - 命令行 `--account` > front matter `account` > 环境变量 > 默认账号
 5. **评论开关** - 新草稿默认开启评论；`wxgzh config --disable-comment` 可按账号默认关闭，之后用 `--enable-comment` 为单篇文章开启
+6. **更新草稿** - 修改已推送草稿时使用 `--media-id`，避免重复创建；更新时会重新上传并替换封面或贴图图片
 
 ## 快速参考
 
@@ -217,6 +246,10 @@ wxgzh config --set-default-account 公众号名称1
 # 一键发布
 wxgzh article.md --author 你的名字 --theme blue --account 公众号名称1
 
+# 原地更新已有草稿
+wxgzh article.md --media-id 草稿media_id --account 公众号名称1
+wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --media-id 草稿media_id
+
 # 分步执行
 wxgzh md2html --from article.md --to .wxgzh/article.html
 wxgzh fix .wxgzh/article.html --no-upload
@@ -226,4 +259,7 @@ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg
 # 发布贴图（图片消息）
 wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/
 wxgzh newspic note.md --account 公众号名称1
+
+# 更新已有贴图草稿
+wxgzh newspic note.md --media-id 草稿media_id
 ```

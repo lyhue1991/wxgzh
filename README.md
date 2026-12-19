@@ -30,7 +30,8 @@ npx skills add lyhue1991/wxgzh
 - 一条命令把 Markdown 文档发送到微信公众号文章草稿箱。
 - 支持发布微信公众号贴图（图片消息 / `newspic`）草稿，支持本地图片、图片目录或 Markdown 文件输入。
 - 支持常见 Markdown 内容，包括图片、代码块、表格、引用、数学公式等。
-- 自动完成从 Markdown -> HTML -> 图片修复上传 -> 封面生成 -> 草稿创建 的整套流程。
+- 自动完成从 Markdown -> HTML -> 图片修复上传 -> 封面生成 -> 草稿创建或更新 的整套流程。
+- 支持通过 `--media-id` 原地更新已有草稿，修改后复用同一个草稿，不产生重复草稿。
 - 支持主题样式、自定义 CSS、自动摘要、封面图生成。
 - 也支持分步执行，便于你单独检查 HTML、封面或发布结果。
 
@@ -255,6 +256,7 @@ wxgzh article.md --enable-comment
 - `--no-cover`：关闭自动封面生成；如果同时也没有提供封面，会报错。
 - `--digest <digest>`：覆盖文章摘要。未传时由正文二级标题自动拼接，总长度不超过 120 个字。
 - `--output-dir <dir>`：指定中间文件输出目录，默认是文章同级目录下的 `.wxgzh/`。
+- `--media-id <id>`：更新指定草稿，而不是新建草稿。草稿 `media_id` 可在首次发布命令输出的 JSON 中获取。
 - `--enable-comment`：为本次草稿开启评论。评论默认开启，只有账号用 `wxgzh config --disable-comment` 关闭后才需要。
 
 ### 输出结果
@@ -264,7 +266,32 @@ wxgzh article.md --enable-comment
 - `article.html`：转换后的 HTML
 - `article.cover.jpg`：自动生成的封面图
 
-最后命令会输出草稿创建结果 JSON。
+最后命令会输出草稿创建结果 JSON；其中 `media_id` 就是这篇草稿的唯一标识。
+
+### 原地更新已有草稿
+
+文章修改后，如果希望直接覆盖原草稿、而不是再建一篇重复草稿，传入首次发布时返回的 `media_id` 即可：
+
+```bash
+# 一键流程：重新转换、上传新图片和新封面，并更新原草稿
+wxgzh article.md --media-id 你的草稿media_id
+
+# 指定新封面
+wxgzh article.md --media-id 你的草稿media_id --cover ./cover.jpg
+
+# 分步流程：复用已处理好的 HTML 与封面，更新原草稿
+wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --media-id 你的草稿media_id
+
+# 贴图（图片消息）同样支持更新
+wxgzh newspic note.md --media-id 你的草稿media_id
+```
+
+更新草稿时：
+
+- 草稿 `media_id` 保持不变，不会在草稿箱里新增重复草稿；
+- 正文、标题、作者、摘要、评论开关会被本次内容替换，同时上传并替换为新封面（贴图则替换为新图片素材）；
+- 标题、作者、摘要等同样可以用 `--title`、`--author`、`--digest` 临时覆盖；
+- 不传 `--media-id` 时行为不变，仍然创建一篇新草稿。
 
 ## 四、分步流程
 
@@ -397,6 +424,12 @@ wxgzh newspic note.md --images ./photos/ --account 公众号名称1
 
 ```bash
 wxgzh pic note.md --dry-run
+```
+
+### 更新已有贴图草稿
+
+```bash
+wxgzh newspic note.md --media-id 你的草稿media_id
 ```
 
 ### 贴图约束说明
@@ -544,6 +577,8 @@ wxgzh md2html --from article.md --to .wxgzh/article.html
 wxgzh fix .wxgzh/article.html --no-upload
 wxgzh cover --title "我的文章" --to .wxgzh/cover.jpg
 wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg
+wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --media-id 你的草稿media_id
 wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/
 wxgzh newspic note.md
+wxgzh newspic note.md --media-id 你的草稿media_id
 ```

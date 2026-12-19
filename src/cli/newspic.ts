@@ -12,6 +12,7 @@ interface NewspicOptions {
   images?: string;
   enableComment?: boolean;
   dryRun?: boolean;
+  mediaId?: string;
 }
 
 function collectImagePath(value: string, previous: string[]): string[] {
@@ -31,6 +32,7 @@ export function registerNewspicCommand(program: Command): void {
     .option('--image <path>', '图片路径（支持本地路径或 URL，可重复传入，最多 20 张）', collectImagePath, [])
     .option('--images <dir>', '图片目录路径（按文件名顺序读取目录中的图片）')
     .option('--account <name>', '指定本次发布使用的公众号账号')
+    .option('--media-id <id>', '更新指定 media_id 的已有贴图草稿，而不是新建草稿')
     .option('--author <author>', '覆盖作者名（不超过 16 个字）')
     .option('--enable-comment', '为本次贴图草稿开启评论；评论默认开启，仅用于覆盖账号的默认关闭设置')
     .option('--no-enable-comment', '为本次贴图草稿关闭评论')
@@ -44,12 +46,17 @@ export function registerNewspicCommand(program: Command): void {
         '  $ wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/',
         '  $ wxgzh newspic note.md',
         '  $ wxgzh newspic note.md --images ./photos/ --account 公众号名称1',
+        '  $ wxgzh newspic note.md --media-id 草稿media_id',
         '  $ wxgzh pic --title "快速预览" --content "只做校验" --images ./photos/ --dry-run',
         ''
       ].join('\n')
     )
-    .action(async (markdownPath: string | undefined, _options: NewspicOptions, command: Command) => {
-      const mergedOptions = command.optsWithGlobals() as NewspicOptions;
+    .action(async (markdownPath: string | undefined, options: NewspicOptions, command: Command) => {
+      const globalOptions = (command.parent?.opts() ?? {}) as Partial<NewspicOptions>;
+      const mergedOptions: NewspicOptions = {
+        ...globalOptions,
+        ...options
+      };
       const prepared = await prepareNewspic({
         markdownPath,
         title: mergedOptions.title,
@@ -58,7 +65,8 @@ export function registerNewspicCommand(program: Command): void {
         account: mergedOptions.account,
         images: mergedOptions.image,
         imagesDir: mergedOptions.images,
-        enableComment: mergedOptions.enableComment
+        enableComment: mergedOptions.enableComment,
+        mediaId: mergedOptions.mediaId
       });
 
       for (const message of prepared.warnings) {
@@ -79,7 +87,8 @@ export function registerNewspicCommand(program: Command): void {
               imageCount: prepared.images.length,
               images: prepared.images,
               enableComment: prepared.enableComment,
-              warnings: prepared.warnings
+              warnings: prepared.warnings,
+              ...(prepared.mediaId !== undefined ? { mediaId: prepared.mediaId } : {})
             },
             null,
             2
@@ -90,7 +99,7 @@ export function registerNewspicCommand(program: Command): void {
 
       info(`正在上传 ${prepared.images.length} 张贴图图片到微信素材库...`);
       const result = await publishPreparedNewspic(prepared);
-      success('贴图草稿创建成功');
+      success(prepared.mediaId !== undefined ? '贴图草稿更新成功' : '贴图草稿创建成功');
       console.log(JSON.stringify(result, null, 2));
     });
 }

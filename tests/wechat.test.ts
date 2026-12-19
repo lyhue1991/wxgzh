@@ -308,4 +308,113 @@ describe.skipIf(!canRedirectHome)('WechatClient', () => {
       })
     ).rejects.toThrow('贴图最多支持 20 张图片，当前为 21 张');
   });
+
+  it('updateDraft 按 media_id 原地更新普通文章草稿', async () => {
+    http.get.mockResolvedValue(TOKEN_RESPONSE);
+    http.post.mockResolvedValue({ data: { errcode: 0, errmsg: 'ok' } });
+
+    const result = await client.updateDraft('  DRAFT_ID  ', {
+      title: '更新后的标题',
+      author: '作者',
+      digest: '更新后的摘要',
+      content: '<p>更新后的正文</p>',
+      thumbMediaId: 'NEW_THUMB_ID',
+      enableComment: true
+    });
+
+    expect(result).toEqual({ errcode: 0, errmsg: 'ok' });
+    expect(http.post).toHaveBeenCalledTimes(1);
+    expect(http.post).toHaveBeenCalledWith(
+      'https://api.weixin.qq.com/cgi-bin/draft/update',
+      {
+        media_id: 'DRAFT_ID',
+        index: 0,
+        articles: {
+          title: '更新后的标题',
+          author: '作者',
+          digest: '更新后的摘要',
+          content: '<p>更新后的正文</p>',
+          thumb_media_id: 'NEW_THUMB_ID',
+          need_open_comment: 1,
+          only_fans_can_comment: 0
+        }
+      },
+      {
+        params: { access_token: 'TOKEN_A' },
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      }
+    );
+  });
+
+  it('updateDraft 支持更新 newspic 贴图草稿', async () => {
+    http.get.mockResolvedValue(TOKEN_RESPONSE);
+    http.post.mockResolvedValue({ data: { errcode: 0, errmsg: 'ok' } });
+
+    await client.updateDraft('NEWSPIC_DRAFT_ID', {
+      articleType: 'newspic',
+      title: '更新后的贴图',
+      author: '作者',
+      content: '更新后的正文',
+      imageMediaIds: ['IMG_1', 'IMG_2'],
+      enableComment: false
+    });
+
+    expect(http.post).toHaveBeenCalledWith(
+      'https://api.weixin.qq.com/cgi-bin/draft/update',
+      {
+        media_id: 'NEWSPIC_DRAFT_ID',
+        index: 0,
+        articles: {
+          article_type: 'newspic',
+          title: '更新后的贴图',
+          author: '作者',
+          content: '更新后的正文',
+          need_open_comment: 0,
+          only_fans_can_comment: 0,
+          image_info: {
+            image_list: [
+              { image_media_id: 'IMG_1' },
+              { image_media_id: 'IMG_2' }
+            ]
+          }
+        }
+      },
+      {
+        params: { access_token: 'TOKEN_A' },
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      }
+    );
+  });
+
+  it('updateDraft 缺少 media_id 时直接报错，不请求微信接口', async () => {
+    await expect(
+      client.updateDraft('   ', {
+        title: '标题',
+        author: '作者',
+        digest: '摘要',
+        content: '<p>正文</p>',
+        thumbMediaId: 'THUMB_ID',
+        enableComment: true
+      })
+    ).rejects.toThrow('缺少草稿 media_id');
+
+    expect(http.get).not.toHaveBeenCalled();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('updateDraft 在微信返回错误码时抛出带上下文和错误信息的异常', async () => {
+    http.get.mockResolvedValue(TOKEN_RESPONSE);
+    http.post.mockResolvedValue({ data: { errcode: 40007, errmsg: 'invalid media_id' } });
+
+    await expect(
+      client.updateDraft('BAD_ID', {
+        title: '标题',
+        author: '作者',
+        digest: '摘要',
+        content: '<p>正文</p>',
+        thumbMediaId: 'THUMB_ID',
+        enableComment: true
+      })
+    ).rejects.toThrow('微信接口调用失败: invalid media_id (40007)');
+  });
 });
