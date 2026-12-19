@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
 
 import { canRedirectHome, getTempConfigDir, useTempHome } from './helpers';
 
@@ -133,6 +134,43 @@ describe.skipIf(!canRedirectHome)('WechatClient', () => {
       });
     });
 
+    it('uploadImageMaterial 以 image 类型上传永久图片素材并返回 media_id', async () => {
+      http.post.mockResolvedValue({ data: { media_id: 'IMG_MEDIA_ID', url: 'https://mmbiz.qpic.cn/pic?wx_fmt=jpeg' } });
+
+      expect(await client.uploadImageMaterial(await createImage('pic.jpg'))).toEqual({
+        mediaId: 'IMG_MEDIA_ID',
+        url: 'https://mmbiz.qpic.cn/pic'
+      });
+      expect(http.post).toHaveBeenCalledWith('https://api.weixin.qq.com/cgi-bin/material/add_material', expect.anything(), {
+        params: { access_token: 'TOKEN_A', type: 'image' },
+        headers: expect.anything()
+      });
+    });
+
+    it('uploadImageMaterial 遇到 WebP 图片时自动转换为 PNG 再上传', async () => {
+      const webpPath = path.join(tempDir, 'photo.webp');
+      const webpBuffer = await sharp({
+        create: {
+          width: 4,
+          height: 4,
+          channels: 3,
+          background: { r: 255, g: 0, b: 0 }
+        }
+      }).webp().toBuffer();
+      await writeFile(webpPath, webpBuffer);
+      http.post.mockResolvedValue({ data: { media_id: 'WEBP_MEDIA_ID' } });
+
+      expect(await client.uploadImageMaterial(webpPath)).toEqual({
+        mediaId: 'WEBP_MEDIA_ID',
+        url: undefined
+      });
+
+      const uploadedForm = http.post.mock.calls[0]?.[1] as { getBuffer: () => Buffer };
+      const rawMultipart = uploadedForm.getBuffer().toString('latin1');
+      expect(rawMultipart).toContain('filename="photo.png"');
+      expect(rawMultipart).toContain('Content-Type: image/png');
+    });
+
     it('接口返回错误码时抛出微信的错误信息，缺少 errmsg 时使用兜底说明', async () => {
       const image = await createImage('pic.jpg');
 
@@ -149,6 +187,7 @@ describe.skipIf(!canRedirectHome)('WechatClient', () => {
       http.post.mockResolvedValue({ data: {} });
       await expect(client.uploadArticleImage(image)).rejects.toThrow('微信未返回正文图片地址');
       await expect(client.uploadCoverImage(image)).rejects.toThrow('微信未返回封面 media_id');
+      await expect(client.uploadImageMaterial(image)).rejects.toThrow('微信未返回图片 media_id');
     });
   });
 
@@ -203,5 +242,70 @@ describe.skipIf(!canRedirectHome)('WechatClient', () => {
 
     const requestBody = http.post.mock.calls[0]?.[1] as { articles: Array<{ need_open_comment: number }> };
     expect(requestBody.articles[0]?.need_open_comment).toBe(0);
+  });
+
+  it('createDraft 支持以 newspic 模式创建贴图草稿', async () => {
+    http.get.mockResolvedValue(TOKEN_RESPONSE);
+    http.post.mockResolvedValue({ data: { media_id: 'NEWSPIC_DRAFT_ID' } });
+
+    const result = await client.createDraft({
+      articleType: 'newspic',
+      title: '周末随手拍',
+      author: '作者',
+      content: '第一段\n\n第二段',
+      imageMediaIds: ['IMG_1', 'IMG_2'],
+      enableComment: true
+    });
+
+    expect(result).toEqual({ media_id: 'NEWSPIC_DRAFT_ID' });
+    expect(http.post).toHaveBeenCalledWith(
+      'https://api.weixin.qq.com/cgi-bin/draft/add',
+      {
+        articles: [
+          {
+            article_type: 'newspic',
+            title: '周末随手拍',
+            author: '作者',
+            content: '第一段\n\n第二段',
+            need_open_comment: 1,
+            only_fans_can_comment: 0,
+            image_info: {
+              image_list: [
+                { image_media_id: 'IMG_1' },
+                { image_media_id: 'IMG_2' }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        params: { access_token: 'TOKEN_A' },
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      }
+    );
+  });
+
+  it('createDraft 的 newspic 模式校验图片数量边界', async () => {
+    http.get.mockResolvedValue(TOKEN_RESPONSE);
+
+    await expect(
+      client.createDraft({
+        articleType: 'newspic',
+        title: '空图',
+        content: '正文',
+        imageMediaIds: [],
+        enableComment: true
+      })
+    ).rejects.toThrow('贴图至少需要 1 张图片');
+
+    await expect(
+      client.createDraft({
+        articleType: 'newspic',
+        title: '超多图',
+        content: '正文',
+        imageMediaIds: Array.from({ length: 21 }, (_, idx) => `IMG_${idx}`),
+        enableComment: true
+      })
+    ).rejects.toThrow('贴图最多支持 20 张图片，当前为 21 张');
   });
 });

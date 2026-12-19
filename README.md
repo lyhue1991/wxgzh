@@ -28,6 +28,7 @@ npx skills add lyhue1991/wxgzh
 `wxgzh` 的目标很直接：
 
 - 一条命令把 Markdown 文档发送到微信公众号文章草稿箱。
+- 支持发布微信公众号贴图（图片消息 / `newspic`）草稿，支持本地图片、图片目录或 Markdown 文件输入。
 - 支持常见 Markdown 内容，包括图片、代码块、表格、引用、数学公式等。
 - 自动完成从 Markdown -> HTML -> 图片修复上传 -> 封面生成 -> 草稿创建 的整套流程。
 - 支持主题样式、自定义 CSS、自动摘要、封面图生成。
@@ -368,7 +369,43 @@ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --enable-co
 - 想手动挑选封面：单独执行 `cover`
 - 想复用现有 HTML 和封面：最后执行 `publish`
 
-## 五、样式控制
+## 五、发贴图（图片消息）
+
+除了长文章，`wxgzh` 也支持通过 `newspic`（别名 `pic`）子命令发布公众号「贴图」（图片消息 / 小绿书）草稿。贴图不需要 HTML 排版和单独的封面图，由**标题 + 纯文本正文 + 1~20 张图片**组成。
+
+### 方式 1：直接传图片或图片目录
+
+```bash
+# 指定单张或多张图片
+wxgzh newspic --title "周末随手拍" --content "分享几张照片" --image ./1.jpg --image ./2.jpg
+
+# 指定图片目录（按文件名自然顺序读取）
+wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/
+```
+
+### 方式 2：从 Markdown 文件提取
+
+```bash
+# 自动提取 front matter / 一级标题、纯文本正文与正文里的图片
+wxgzh newspic note.md
+
+# 提取 Markdown 的标题与正文，但使用指定目录的图片
+wxgzh newspic note.md --images ./photos/ --account 公众号名称1
+```
+
+### 预览校验（不上传也不建草稿）
+
+```bash
+wxgzh pic note.md --dry-run
+```
+
+### 贴图约束说明
+
+- 标题不超过 **32** 个字，作者不超过 **16** 个字，正文纯文本不超过 **1000** 个字；超限会直接校验报错。
+- 图片支持 **1 ~ 20** 张；超过 9 张时会给出警告提示，但仍允许继续创建草稿。
+- 评论开关支持 `--enable-comment` / `--no-enable-comment`。
+
+## 六、样式控制
 
 ### 1. 修改文章主题
 
@@ -481,7 +518,7 @@ enableComment: true
 命令行参数优先级高于 Front Matter，Front Matter 又高于默认配置。
 
 
-## 六，备忘清单
+## 七，备忘清单
 
 ### 1. 支持的 Markdown 内容
 
@@ -507,4 +544,6 @@ wxgzh md2html --from article.md --to .wxgzh/article.html
 wxgzh fix .wxgzh/article.html --no-upload
 wxgzh cover --title "我的文章" --to .wxgzh/cover.jpg
 wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg
+wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/
+wxgzh newspic note.md
 ```

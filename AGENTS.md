@@ -5,7 +5,7 @@
 ## 1. 仓库概览
 
 - 项目类型：Node.js + TypeScript CLI 工具。
-- 运行目标：把 Markdown 转为微信公众号草稿，支持主题、图片修复、封面生成与发布。
+- 运行目标：把 Markdown 转为微信公众号草稿（支持图文文章与贴图图片消息），支持主题、图片修复、封面生成与发布。
 - 运行环境：Node.js >= 18。
 - 编译输出：`dist/`。
 - 源码目录：`src/`。
@@ -77,8 +77,10 @@
 - 查看 CLI 帮助：`node dist/cli/index.js --help`
 - 查看配置命令帮助：`node dist/cli/index.js config --help`
 - 查看示例命令：`node dist/cli/index.js examples`
+- 查看贴图命令帮助：`node dist/cli/index.js newspic --help`
 - 本地转换 Markdown：`node dist/cli/index.js article.md`
 - 仅转 HTML：`node dist/cli/index.js md2html --from article.md --to .wxgzh/article.html`
+- 预览贴图草稿：`node dist/cli/index.js newspic --title "标题" --content "正文" --images ./photos/ --dry-run`
 
 ## 5. 变更前后建议流程
 

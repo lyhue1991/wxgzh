@@ -34,7 +34,8 @@ export interface WxgzhConfig extends WxgzhAccountConfig {
   accounts: Record<string, WxgzhAccountConfig>;
 }
 
-export interface DraftPayload {
+export interface NewsDraftPayload {
+  articleType?: 'news';
   title: string;
   author: string;
   digest: string;
@@ -42,3 +43,14 @@ export interface DraftPayload {
   thumbMediaId: string;
   enableComment: boolean;
 }
+
+export interface NewspicDraftPayload {
+  articleType: 'newspic';
+  title: string;
+  author?: string;
+  content: string;
+  imageMediaIds: string[];
+  enableComment: boolean;
+}
+
+export type DraftPayload = NewsDraftPayload | NewspicDraftPayload;

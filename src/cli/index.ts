@@ -14,7 +14,8 @@ import { info, warn } from '../utils/logger';
 import { registerConfigCommand } from './config';
 import { registerCoverCommand } from './cover';
 import { registerFixCommand } from './fix';
-import { convertMarkdownFile, registerMd2HtmlCommand } from './md2html';
+import { registerMd2HtmlCommand, convertMarkdownFile } from './md2html';
+import { registerNewspicCommand } from './newspic';
 import { publishDraft, registerPublishCommand } from './publish';
 
 dotenv.config();
@@ -31,7 +32,9 @@ const EXAMPLES_TEXT = [
   '  $ wxgzh md2html --from article.md --to .wxgzh/article.html',
   '  $ wxgzh fix .wxgzh/article.html --no-upload',
   '  $ wxgzh cover --title "我的文章" --to .wxgzh/cover.jpg',
-  '  $ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg'
+  '  $ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg',
+  '  $ wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/',
+  '  $ wxgzh newspic note.md --account 公众号名称1'
 ].join('\n');
 
 function getCliVersion(): string {
@@ -166,6 +169,7 @@ async function main(): Promise<void> {
   registerFixCommand(program);
   registerCoverCommand(program);
   registerPublishCommand(program);
+  registerNewspicCommand(program);
 
   await program.parseAsync(process.argv);
 }

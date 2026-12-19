@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import axios from 'axios';
 import FormData from 'form-data';
+import sharp from 'sharp';
 
 import type { DraftPayload } from '../types';
 import { writePrivateTextFile } from '../utils/fs';
@@ -53,10 +54,37 @@ function guessContentType(fileName: string): string {
   if (ext === '.gif') {
     return 'image/gif';
   }
+  if (ext === '.bmp') {
+    return 'image/bmp';
+  }
   if (ext === '.webp') {
     return 'image/webp';
   }
+  if (ext === '.svg') {
+    return 'image/svg+xml';
+  }
   return 'image/jpeg';
+}
+
+const CONVERTIBLE_IMAGE_EXTENSIONS = new Set(['.webp', '.svg', '.avif', '.tif', '.tiff']);
+const CONVERTIBLE_IMAGE_MIME_TYPES = new Set(['image/webp', 'image/svg+xml', 'image/avif', 'image/tiff']);
+
+function shouldConvertToPng(fileName: string, contentType?: string): boolean {
+  const ext = path.extname(fileName).toLowerCase();
+  if (CONVERTIBLE_IMAGE_EXTENSIONS.has(ext)) {
+    return true;
+  }
+
+  return contentType !== undefined && CONVERTIBLE_IMAGE_MIME_TYPES.has(contentType.toLowerCase());
+}
+
+function replaceWithPngExtension(fileName: string): string {
+  const ext = path.extname(fileName);
+  if (!ext) {
+    return `${fileName}.png`;
+  }
+
+  return `${fileName.slice(0, -ext.length)}.png`;
 }
 
 export class WechatClient {
@@ -111,17 +139,44 @@ export class WechatClient {
     if (/^https?:\/\//i.test(source)) {
       const response = await http.get<ArrayBuffer>(source, { responseType: 'arraybuffer' });
       const fileName = path.basename(new URL(source).pathname || 'image.jpg') || 'image.jpg';
-      form.append('media', Buffer.from(response.data), {
+      const headerContentType = typeof response.headers['content-type'] === 'string'
+        ? response.headers['content-type'].split(';')[0]?.trim().toLowerCase()
+        : undefined;
+      const contentType = headerContentType || guessContentType(fileName);
+      const rawBuffer = Buffer.from(response.data);
+
+      if (shouldConvertToPng(fileName, contentType)) {
+        const pngBuffer = await sharp(rawBuffer).png().toBuffer();
+        form.append('media', pngBuffer, {
+          filename: replaceWithPngExtension(fileName),
+          contentType: 'image/png'
+        });
+        return form;
+      }
+
+      form.append('media', rawBuffer, {
         filename: fileName,
-        contentType: response.headers['content-type'] ?? guessContentType(fileName)
+        contentType
       });
       return form;
     }
 
     const absolutePath = path.resolve(source);
+    const fileName = path.basename(absolutePath);
+    const contentType = guessContentType(absolutePath);
+
+    if (shouldConvertToPng(fileName, contentType)) {
+      const pngBuffer = await sharp(absolutePath).png().toBuffer();
+      form.append('media', pngBuffer, {
+        filename: replaceWithPngExtension(fileName),
+        contentType: 'image/png'
+      });
+      return form;
+    }
+
     form.append('media', createReadStream(absolutePath), {
-      filename: path.basename(absolutePath),
-      contentType: guessContentType(absolutePath)
+      filename: fileName,
+      contentType
     });
     return form;
   }
@@ -148,23 +203,28 @@ export class WechatClient {
     return String(data.url).split('?')[0] ?? String(data.url);
   }
 
-  async uploadCoverImage(source: string): Promise<{ mediaId: string; url?: string }> {
+  private async uploadMaterial(
+    source: string,
+    type: 'thumb' | 'image',
+    fallbackMessage: string,
+    missingMediaIdMessage: string
+  ): Promise<{ mediaId: string; url?: string }> {
     const accessToken = await this.getAccessToken();
     const form = await this.buildImageForm(source);
     const response = await http.post(
       'https://api.weixin.qq.com/cgi-bin/material/add_material',
       form,
       {
-        params: { access_token: accessToken, type: 'thumb' },
+        params: { access_token: accessToken, type },
         headers: form.getHeaders()
       }
     );
 
     const data = response.data as Record<string, unknown>;
-    assertWechatResponse(data, '上传封面失败');
+    assertWechatResponse(data, fallbackMessage);
 
     if (!data.media_id) {
-      throw new Error('微信未返回封面 media_id');
+      throw new Error(missingMediaIdMessage);
     }
 
     return {
@@ -173,22 +233,54 @@ export class WechatClient {
     };
   }
 
+  async uploadCoverImage(source: string): Promise<{ mediaId: string; url?: string }> {
+    return this.uploadMaterial(source, 'thumb', '上传封面失败', '微信未返回封面 media_id');
+  }
+
+  async uploadImageMaterial(source: string): Promise<{ mediaId: string; url?: string }> {
+    return this.uploadMaterial(source, 'image', '上传贴图图片失败', '微信未返回图片 media_id');
+  }
+
   async createDraft(payload: DraftPayload): Promise<Record<string, unknown>> {
     const accessToken = await this.getAccessToken();
+    let article: Record<string, unknown>;
+
+    if (payload.articleType === 'newspic') {
+      if (payload.imageMediaIds.length === 0) {
+        throw new Error('贴图至少需要 1 张图片');
+      }
+
+      if (payload.imageMediaIds.length > 20) {
+        throw new Error(`贴图最多支持 20 张图片，当前为 ${payload.imageMediaIds.length} 张`);
+      }
+
+      article = {
+        article_type: 'newspic',
+        title: payload.title,
+        ...(payload.author ? { author: payload.author } : {}),
+        content: payload.content,
+        need_open_comment: payload.enableComment ? 1 : 0,
+        only_fans_can_comment: 0,
+        image_info: {
+          image_list: payload.imageMediaIds.map((mediaId) => ({ image_media_id: mediaId }))
+        }
+      };
+    } else {
+      article = {
+        title: payload.title,
+        author: payload.author,
+        digest: payload.digest,
+        content: payload.content,
+        thumb_media_id: payload.thumbMediaId,
+        need_open_comment: payload.enableComment ? 1 : 0,
+        only_fans_can_comment: 0
+      };
+    }
+
     const response = await http.post(
       'https://api.weixin.qq.com/cgi-bin/draft/add',
       {
-        articles: [
-          {
-            title: payload.title,
-            author: payload.author,
-            digest: payload.digest,
-            content: payload.content,
-            thumb_media_id: payload.thumbMediaId,
-            need_open_comment: payload.enableComment ? 1 : 0,
-            only_fans_can_comment: 0
-          }
-        ]
+        articles: [article]
       },
       {
         params: { access_token: accessToken },

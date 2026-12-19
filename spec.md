@@ -12,6 +12,7 @@
 - 基于内置背景图或自定义背景图生成封面。
 - 上传封面并创建微信公众号草稿。
 - 提供一键流程：`md2html -> fix -> cover -> publish`。
+- 支持发布微信公众号贴图（图片消息 / `newspic`）草稿，支持本地图片、图片目录或 Markdown 文件输入。
 - 支持在同一套用户配置中管理多个微信公众号账号，并在发布时按文章或命令选择目标账号。
 
 ---
@@ -250,7 +251,48 @@ wxgzh publish --article .wxgzh/article.html --cover .wxgzh/cover.jpg --title "�
 
 ---
 
-### 7. `examples`
+### 7. `newspic`（别名 `pic`）
+
+```bash
+wxgzh newspic [markdown.md] [options]
+```
+
+发布微信公众号贴图（图片消息 / `article_type: "newspic"`）草稿，支持本地图片、图片目录或 Markdown 文件。
+
+支持参数：
+
+- `[markdown]`：可选 Markdown 文件路径；用于自动提取标题、正文纯文本与图片
+- `--title <title>`：贴图标题（不超过 32 个字）；未传 Markdown 时必填
+- `--content <text>`：贴图正文纯文本（不超过 1000 个字）；传入后覆盖 Markdown 正文
+- `--image <path>`：图片路径（支持本地路径或 URL，可重复传入）
+- `--images <dir>`：图片目录路径（自动按文件名自然排序读取目录中的图片）
+- `--account <name>`：指定本次发布使用的公众号账号名
+- `--author <author>`：覆盖作者名（不超过 16 个字）
+- `--enable-comment`：开启评论
+- `--no-enable-comment`：关闭评论
+- `--dry-run`：仅做本地解析与校验并输出预览 JSON，不上传图片也不创建草稿
+
+示例：
+
+```bash
+wxgzh newspic --title "周末随手拍" --content "分享几张照片" --image ./1.jpg --image ./2.jpg
+wxgzh newspic --title "周末随手拍" --content "分享几张照片" --images ./photos/
+wxgzh newspic note.md
+wxgzh newspic note.md --images ./photos/ --account 公众号名称1
+wxgzh pic --title "预览" --content "校验内容" --images ./photos/ --dry-run
+```
+
+说明：
+
+- 贴图无需生成封面图，也不使用富文本 HTML；上传的每张图片都会调用 `material/add_material?type=image` 获取永久素材 `media_id`。
+- 若同时传入 `--images` 或 `--image` 与 `[markdown]`，优先使用命令行传入的图片列表。
+- 标题（≤ 32 字）、正文（≤ 1000 字）、作者（≤ 16 字）及图片张数（1 ~ 20 张）超过限制时直接校验报错。
+- 图片张数超过 9 张且不超过 20 张时允许创建草稿，同时输出 `warn` 提示（部分后台或客户端界面可能推荐 9 张以内）。
+- 账号选择顺序同根命令：`--account` > front matter 中的 `account` > 环境变量 `WX_ACCOUNT` > 默认账号。
+
+---
+
+### 8. `examples`
 
 ```bash
 wxgzh examples
@@ -399,11 +441,13 @@ wxgzh/
 │   │   ├── fix.ts                # fix 命令
 │   │   ├── index.ts              # 根命令与子命令注册
 │   │   ├── md2html.ts            # md2html 命令
+│   │   ├── newspic.ts            # newspic（贴图）命令
 │   │   └── publish.ts            # publish 命令
 │   ├── core/
 │   │   ├── converter.ts          # Markdown -> HTML 与样式内联
 │   │   ├── cover.ts              # 封面图生成
 │   │   ├── fixer.ts              # HTML 修复与图片处理
+│   │   ├── newspic.ts            # 贴图内容解析、校验与发布
 │   │   ├── parser.ts             # Markdown 与 front matter 解析
 │   │   ├── themes.ts             # 主题发现与校验
 │   │   └── wechat.ts             # 微信 API 封装
@@ -457,7 +501,7 @@ GET https://api.weixin.qq.com/cgi-bin/token
 POST https://api.weixin.qq.com/cgi-bin/media/uploadimg
 ```
 
-### 3. 上传封面图
+### 3. 上传封面图 / 贴图图片素材
 
 ```http
 POST https://api.weixin.qq.com/cgi-bin/material/add_material
@@ -465,7 +509,7 @@ POST https://api.weixin.qq.com/cgi-bin/material/add_material
 
 查询参数：
 
-- `type=thumb`
+- `type=thumb`（封面图）或 `type=image`（贴图图片永久素材）
 
 ### 4. 创建草稿
 
@@ -473,7 +517,7 @@ POST https://api.weixin.qq.com/cgi-bin/material/add_material
 POST https://api.weixin.qq.com/cgi-bin/draft/add
 ```
 
-请求体核心字段：
+普通文章（`news`）请求体核心字段：
 
 ```json
 {
@@ -486,6 +530,28 @@ POST https://api.weixin.qq.com/cgi-bin/draft/add
       "thumb_media_id": "封面 media_id",
       "need_open_comment": 1,
       "only_fans_can_comment": 0
+    }
+  ]
+}
+```
+
+贴图（`newspic`）请求体核心字段：
+
+```json
+{
+  "articles": [
+    {
+      "article_type": "newspic",
+      "title": "标题",
+      "author": "作者",
+      "content": "纯文本内容",
+      "need_open_comment": 1,
+      "only_fans_can_comment": 0,
+      "image_info": {
+        "image_list": [
+          { "image_media_id": "图片永久素材 media_id" }
+        ]
+      }
     }
   ]
 }
@@ -532,4 +598,5 @@ node dist/cli/index.js md2html --help
 node dist/cli/index.js fix --help
 node dist/cli/index.js cover --help
 node dist/cli/index.js publish --help
+node dist/cli/index.js newspic --help
 ```
